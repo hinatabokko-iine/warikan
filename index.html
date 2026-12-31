@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="割り勘">
+<meta name="theme-color" content="#e3120b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<title>割り勘計算</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef2f4);--red:#e3120b;--slate:light-dark(#2e6f8e,#7fb6d1);--panel:light-dark(#e3ecf0,#1b2a32);--line:light-dark(#c9d6dc,#2d404a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"Hiragino Sans","Yu Gothic",system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+header{background:var(--red);color:#fff;padding:calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 14px calc(18px + env(safe-area-inset-left))}
+header h1{margin:0;font:700 32px/1.05 "Hiragino Mincho ProN","Yu Mincho",serif}
+main{max-width:520px;margin:0 auto;padding:16px calc(16px + env(safe-area-inset-right)) calc(28px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+.result{background:var(--panel);border-radius:18px;padding:18px;margin-bottom:18px}
+.result span{font-size:14px}
+#per{display:block;font:800 clamp(44px,14vw,64px)/1.05 -apple-system,system-ui,sans-serif;letter-spacing:-.02em;margin:2px 0 10px;overflow-wrap:anywhere}
+.sub{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;border-top:1px solid var(--line);padding-top:10px}
+.sub b{display:block;font-size:20px}
+#host b{color:var(--red)}
+label{display:block;font-weight:600;font-size:15px;margin:16px 0 6px}
+input,select{font:inherit;font-size:20px;width:100%;min-height:52px;padding:0 14px;border:2px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.yen{position:relative}.yen input{padding-right:44px}.yen::after{content:"円";position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:18px}
+.step{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;gap:8px}
+.step input{text-align:center}
+.step button,.quick button{font:inherit;font-size:24px;font-weight:600;min-height:52px;border:0;border-radius:12px;background:var(--slate);color:#fff;cursor:pointer}
+.quick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.quick button{font-size:15px;min-height:44px;padding:0 14px;background:var(--panel);color:var(--ink)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+#copy{font:inherit;font-weight:600;width:100%;min-height:52px;margin-top:22px;border:0;border-radius:12px;background:var(--ink);color:var(--bg);cursor:pointer}
+.note{font-size:13px;color:var(--slate);margin:10px 0 0}
+#status{font-size:12px;text-align:center;margin:18px 0 0;opacity:.7}
+</style>
+</head>
+<body>
+<header><h1>割り勘計算</h1></header>
+<main>
+<section class="result" aria-live="polite">
+  <span>1人あたり</span>
+  <b id="per">—</b>
+  <div class="sub">
+    <div id="host"><span id="hostL">幹事の支払い</span><b id="hostV">—</b></div>
+    <div><span id="diffL">集まる合計</span><b id="diffV">—</b></div>
+  </div>
+</section>
+
+<label for="total">合計金額</label>
+<div class="yen"><input id="total" type="text" inputmode="numeric" value="12800" autocomplete="off"></div>
+<div class="quick" id="adds"></div>
+
+<label for="people">人数</label>
+<div class="step">
+  <button type="button" id="minus" aria-label="1人減らす">−</button>
+  <input id="people" type="text" inputmode="numeric" value="4" autocomplete="off">
+  <button type="button" id="plus" aria-label="1人増やす">＋</button>
+</div>
+
+<div class="two">
+  <div><label for="unit">端数の単位</label>
+  <select id="unit"><option value="1">1円</option><option value="10">10円</option><option value="100" selected>100円</option><option value="500">500円</option><option value="1000">1000円</option></select></div>
+  <div><label for="mode">端数の扱い</label>
+  <select id="mode"><option value="up">切り上げ</option><option value="down">切り捨て</option></select></div>
+</div>
+<p class="note" id="explain"></p>
+
+<button type="button" id="copy">結果をコピー</button>
+<p id="status"></p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const yen=n=>n.toLocaleString('ja-JP')+'円';
+const num=s=>parseInt(String(s).replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-65248)).replace(/[^\d]/g,''),10)||0;
+let text='';
+$('adds').innerHTML=[1000,5000,10000].map(v=>`<button type="button" data-v="${v}">＋${v.toLocaleString('ja-JP')}</button>`).join('')+'<button type="button" data-v="0">クリア</button>';
+function calc(){
+  const total=num($('total').value),n=Math.max(1,num($('people').value)),u=+$('unit').value,up=$('mode').value==='up';
+  if(!total){$('per').textContent='—';$('hostV').textContent='—';$('diffV').textContent='—';$('explain').textContent='合計金額を入れてください';text='';return}
+  const raw=total/n;
+  if(up){
+    const per=Math.ceil(raw/u)*u,sum=per*n;
+    $('per').textContent=yen(per);
+    $('hostL').textContent='幹事の支払い';$('hostV').textContent=yen(per);
+    $('diffL').textContent='おつり（余り）';$('diffV').textContent=yen(sum-total);
+    $('explain').textContent=`全員${yen(per)}ずつ集めると${yen(sum)}。お店に払った残り${yen(sum-total)}は幹事が預かります。`;
+    text=`合計${yen(total)}／${n}人\n1人あたり${yen(per)}（余り${yen(sum-total)}）`;
+  }else{
+    const per=Math.floor(raw/u)*u,host=total-per*(n-1);
+    $('per').textContent=yen(per);
+    $('hostL').textContent='幹事の支払い';$('hostV').textContent=yen(host);
+    $('diffL').textContent='幹事の上乗せ';$('diffV').textContent=yen(host-per);
+    $('explain').textContent=n>1?`幹事以外の${n-1}人は${yen(per)}ずつ。足りない分は幹事が払って${yen(host)}です。`:'1人なら全額を支払います。';
+    text=`合計${yen(total)}／${n}人\n1人あたり${yen(per)}（幹事は${yen(host)}）`;
+  }
+}
+function setPeople(n){$('people').value=Math.min(99,Math.max(1,n));calc()}
+$('minus').addEventListener('click',()=>setPeople(num($('people').value)-1));
+$('plus').addEventListener('click',()=>setPeople(num($('people').value)+1));
+$('adds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const v=+b.dataset.v;$('total').value=v?num($('total').value)+v:'';calc();if(!v)$('total').focus()});
+for(const id of['total','people','unit','mode'])$(id).addEventListener('input',calc);
+$('total').addEventListener('blur',()=>{const t=num($('total').value);$('total').value=t?t.toLocaleString('ja-JP'):''});
+$('copy').addEventListener('click',async()=>{if(!text)return;try{await navigator.clipboard.writeText(text);$('copy').textContent='コピーしました'}catch(e){$('copy').textContent='コピーできませんでした'}setTimeout(()=>$('copy').textContent='結果をコピー',1500)});
+calc();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
+  navigator.serviceWorker.register('sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{$('status').textContent='オフラインでも使えます'}).catch(()=>{});
+}
+}
+</script>
+</body>
+</html>
